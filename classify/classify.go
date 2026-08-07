@@ -337,9 +337,9 @@ func Classify(srcDir, dstDir string, keywords []string) {
 		var typeDir string
 		switch ext {
 		case ".mp4":
-			typeDir = "Video"
+			typeDir = "video"
 		case ".mp3", ".opus":
-			typeDir = "Audio"
+			typeDir = "audio"
 		default:
 			// 不处理非mp3/mp4/opus文件
 			return nil
