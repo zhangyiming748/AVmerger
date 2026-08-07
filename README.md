@@ -43,7 +43,7 @@ sudo apt-get install ffmpeg
 预编译版本已为以下平台构建完成:
 
 | 平台 | 架构 | 下载链接 |
-|------|------|----------|
+| :---: | :---: | :---: |
 | Linux | amd64 | [avmerger_linux_amd64](https://github.com/zhangyiming748/AVmerger/releases/latest/download/avmerger_linux_amd64) |
 | Linux | arm64 | [avmerger_linux_arm64](https://github.com/zhangyiming748/AVmerger/releases/latest/download/avmerger_linux_arm64) |
 | macOS | amd64 | [avmerger_darwin_amd64](https://github.com/zhangyiming748/AVmerger/releases/latest/download/avmerger_darwin_amd64) |
@@ -123,7 +123,7 @@ go build -o AVmerger
 
 AVmerger 使用 Cobra 构建 CLI 界面,提供以下子命令:
 
-```
+```bash
 Available Commands:
   client      处理 B 站客户端缓存视频
   a2p         转换安卓客户端下载目录
@@ -144,6 +144,7 @@ Available Commands:
 处理 B 站 PC/Mac 客户端下载的缓存视频,自动合并音视频流并生成可用文件。
 
 **参数:**
+
 - `-i, --src string`: B 站客户端缓存目录(可选,默认路径见下方)
 - `-o, --dst string`: 输出目录(必填)
 - `-a, --archive string`: 归档目录(可选,用于分类整理)
@@ -163,12 +164,15 @@ Available Commands:
 
 # 多关键词分类
 ./AVmerger client -i ./cache -o ./output -a ./archive -k "Adele;Taylor Swift;周杰伦"
+```
 
 **默认缓存路径:**
+
 - macOS: `~/Movies/bilibili`
 - Windows/Linux: `~/Videos/bilibili`
 
 **处理流程:**
+
 1. 扫描 `videoInfo.json` 文件定位每个缓存视频
 2. 识别并清理 `.m4s` 文件的加密头部
 3. 使用 mediainfo 验证视频/音频流格式
@@ -184,6 +188,7 @@ Available Commands:
 处理从安卓设备导出的 B 站客户端下载文件。
 
 **参数:**
+
 - `-i, --src string`: 安卓下载目录路径(必填,需包含 download 文件夹)
 - `-o, --dst string`: 输出目录(必填)
 - `-a, --archive string`: 归档目录(可选)
@@ -199,7 +204,8 @@ Available Commands:
 ./AVmerger a2p -i ./android_download -o ./output -a ./archive -k "古风;流行音乐"
 ```
 
-**注意:** 
+**注意:**
+
 - src 目录应该是包含音视频文件结构的 download 目录
 - 程序会自动识别并合并分离的音视频流
 
@@ -210,6 +216,7 @@ Available Commands:
 批量提取并整理视频封面图片。
 
 **参数:**
+
 - `-i, --src string`: 源目录(包含 cover.jpg 文件的父目录)(必填)
 - `-o, --dst string`: 目标目录(存放整理后的封面)(必填)
 
@@ -224,12 +231,20 @@ Available Commands:
 ```
 
 **处理结果:**
-```n
+
+```txt
+covers/
+├── {视频标题}_cover.jpg
+├── {另一个视频}_cover.jpg
+└── ...
+```
+
 ### 4. archive - 分类归档视频文件
 
 根据预设关键词或自定义关键词,将视频按类型(音频/视频)和创作者分类归档。
 
 **参数:**
+
 - `-i, --src string`: 源目录(包含合并后视频的目录)(必填)
 - `-o, --dst string`: 目标目录(必填)
 - `-k, --keyword string`: 分类关键词,多个用分号分隔(可选,不提供则使用内置关键词列表)
@@ -283,6 +298,7 @@ Available Commands:
 
 # 统一格式化文件名
 ./AVmerger rename -d ./files -i "__" -o "_"
+```
 
 ## 高级功能
 
@@ -296,7 +312,8 @@ Available Commands:
 ```
 
 最终目录结构:
-```
+
+```shell
 library/
 ├── Video/
 │   ├── 周杰伦/
@@ -315,11 +332,12 @@ library/
 
 AVmerger 使用 BadgerDB 本地数据库记录已处理的视频(BVID),自动跳过重复转换:
 
-```
+```shell
 ⚠️ 数据库中已存在该 bid [bid=BV1xx4y12345, 上次转换时间=2026-08-07 13:30:00]，跳过转换
 ```
 
 如需重新处理所有视频,可删除数据库文件:
+
 ```bash
 # macOS 默认数据库位置
 rm ~/Library/Application Support/AVmerger/db
@@ -328,6 +346,7 @@ rm ~/Library/Application Support/AVmerger/db
 ### 元数据注入
 
 合并后的视频会自动注入元数据:
+
 - `title`: 视频标题
 - `artist`: UP主/歌手名称
 - `comment`: 下载完成时间
@@ -341,10 +360,12 @@ rm ~/Library/Application Support/AVmerger/db
 ### 支持的格式
 
 **输入格式:**
+
 - B 站客户端缓存的 `.m4s` 文件(HEVC/AVC 编码)
 - 安卓端下载的分离音视频流
 
 **输出格式:**
+
 - MP4 视频文件(保留原始编码器:hvc1/hevc 或 avc1/avc)
 - OPUS 音频文件(160kbps, 音频优化配置)
 
@@ -384,7 +405,7 @@ rm ~/Library/Application Support/AVmerger/db
 
 ## 项目结构
 
-```
+```shell
 AVmerger/
 ├── main.go                 # 入口文件和 CLI 命令定义
 ├── core/                   # 核心业务逻辑
