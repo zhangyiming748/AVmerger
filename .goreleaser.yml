@@ -5,13 +5,135 @@ builds:
     binary: avmerger
     env:
       - CGO_ENABLED=0
-    goos:
-      - linux
-      - darwin
-      - windows
-    goarch:
-      - amd64
-      - arm64
+    # Windows builds
+    - goos:
+        - windows
+      goarch:
+        - amd64
+        - arm64
+    # Linux builds
+    - goos:
+        - linux
+      goarch:
+        - amd64
+        - arm64
+    # macOS builds (only ARM)
+    - goos:
+        - darwin
+      goarch:
+        - amd64
+        - arm64
+
+    # ========================================
+    # 其他可选平台（以下为 Go 支持的所有平台和架构）
+    # ========================================
+    # 如需编译其他平台，可参照以下格式添加：
+    #
+    # FreeBSD:
+    # - goos:
+    #     - freebsd
+    #   goarch:
+    #     - amd64
+    #     - arm64
+    #     - 386
+    #
+    # OpenBSD:
+    # - goos:
+    #     - openbsd
+    #   goarch:
+    #     - amd64
+    #     - arm64
+    #     - 386
+    #
+    # NetBSD:
+    # - goos:
+    #     - netbsd
+    #   goarch:
+    #     - amd64
+    #     - arm64
+    #     - 386
+    #
+    # DragonFly BSD:
+    # - goos:
+    #     - dragonfly
+    #   goarch:
+    #     - amd64
+    #
+    # Solaris/Illumos:
+    # - goos:
+    #     - solaris
+    #   goarch:
+    #     - amd64
+    #
+    # Android:
+    # - goos:
+    #     - android
+    #   goarch:
+    #     - amd64
+    #     - arm64
+    #     - 386
+    #     - arm
+    #
+    # iOS:
+    # - goos:
+    #     - ios
+    #   goarch:
+    #     - arm64
+    #     - amd64
+    #
+    # Raspberry Pi (ARM 32-bit):
+    # - goos:
+    #     - linux
+    #   goarch:
+    #     - arm
+    #     - armv5
+    #     - armv6
+    #     - armv7
+    #
+    # MIPS 系列:
+    # - goos:
+    #     - linux
+    #   goarch:
+    #     - mips
+    #     - mipsle
+    #     - mips64
+    #     - mips64le
+    #     - mips64p32
+    #     - mips64p32le
+    #
+    # PowerPC:
+    # - goos:
+    #     - linux
+    #     - freebsd
+    #   goarch:
+    #     - ppc64
+    #     - ppc64le
+    #
+    # s390x (IBM Mainframe):
+    # - goos:
+    #     - linux
+    #   goarch:
+    #     - s390x
+    #
+    # RISC-V:
+    # - goos:
+    #     - linux
+    #     - freebsd
+    #   goarch:
+    #     - riscv64
+    #
+    # WebAssembly:
+    # - goos:
+    #     - js
+    #   goarch:
+    #     - wasm
+    #
+    # Plan 9:
+    # - goos:
+    #     - plan9
+    #   goarch:
+    #     - amd64
+    #     - 386
     ldflags:
       - -s -w -X main.version={{.Version}}
 
