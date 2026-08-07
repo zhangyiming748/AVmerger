@@ -180,8 +180,12 @@ func Convert(root, dst string) (err error) {
 		if audio, err := GetMusicFile(media[0], media[1]); err != nil {
 			log.Printf("音频转换失败%v\n", err)
 		} else {
-			mp3 := strings.Replace(target, ".mp4", ".mp3", 1)
-			args := []string{"-i", audio, "-c:a", "libmp3lame"}
+			opus := strings.Replace(target, ".mp4", ".opus", 1)
+			args := []string{"-i", audio}
+			args = append(args, "-c:a", "libopus")
+			args = append(args, "-map_metadata", "-1")
+			args = append(args, "-b:a", "160k")
+			args = append(args, "-application", "audio")
 			{
 				// 使用清理后的标题
 				title := fmt.Sprintf("title=%s", cleanTitle)
@@ -200,7 +204,7 @@ func Convert(root, dst string) (err error) {
 				comment := fmt.Sprintf("comment=%s", formattedTime)
 				args = append(args, "-metadata", comment)
 			}
-			args = append(args, mp3)
+			args = append(args, opus)
 			cmd := exec.Command("ffmpeg", args...)
 			log.Printf("开始音频转换:\n  输入: %s\n  输出: %s\n  命令: %s\n", audio, mp3, cmd.String())
 			out, err := cmd.CombinedOutput()

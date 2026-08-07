@@ -157,8 +157,8 @@ func Merge(bs []util.BasicInfo, dst string) (warning bool) {
 			log.Printf("创建目录%s失败:%v\n", mp3Dir, err)
 		}
 		// 构建音频文件名和完整路径
-		mp3Name := strings.Replace(fname, "mp4", "mp3", -1)
-		mp3Name = filepath.Join(mp3Dir, mp3Name)
+		opusName := strings.Replace(fname, "mp4", "mp3", -1)
+		opusName = filepath.Join(mp3Dir, opusName)
 		// 获取视频的媒体信息
 		mi := FastMediaInfo.GetStandMediaInfo(b.Video)
 		// 构建基本的ffmpeg命令参数：复制视频和音频流，保留章节信息
@@ -188,7 +188,13 @@ func Merge(bs []util.BasicInfo, dst string) (warning bool) {
 		// 创建视频合并命令
 		mp4 := exec.Command("ffmpeg", args...)
 		// 创建音频提取命令，使用libmp3lame编码器
-		mp3 := exec.Command("ffmpeg", "-i", b.Audio, "-c:a", "libmp3lame", mp3Name)
+		options := []string{"-i", b.Audio, "-c:a", "libmp3lame", mp3Name}
+		options = append(args, "-c:a", "libopus")
+		options = append(args, "-map_metadata", "-1")
+		options = append(args, "-b:a", "160k")
+		options = append(args, "-application", "audio")
+		options = append(args, opusName)
+		mp3 := exec.Command("ffmpeg", options...)
 		log.Printf("mp3产生的命令:\n  输入: %s\n  输出: %s\n  完整命令: %s\n", b.Audio, mp3Name, mp3.String())
 		// 执行音频提取命令并处理可能的错误
 		if out, err := mp3.CombinedOutput(); err != nil {
