@@ -1,11 +1,12 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 	"strings"
 
-	"AVmerger/badgerDB"
+	badgerdb "AVmerger/badgerDB"
 	"AVmerger/core"
 	"AVmerger/cover"
 	"AVmerger/rename"
@@ -15,12 +16,22 @@ import (
 )
 
 var (
+	version  = "unknown" // 通过编译时注入版本号
 	src      string
 	dst      string
 	archive  string
 	dir      string
 	keywords string
 )
+
+var versionCmd = &cobra.Command{
+	Use:   "version",
+	Short: "显示版本号",
+	Long:  `显示 AVmerger 的版本信息`,
+	Run: func(cmd *cobra.Command, args []string) {
+		println("AVmerger version", version)
+	},
+}
 
 var rootCmd = &cobra.Command{
 	Use:   "AVmerger",
@@ -111,6 +122,23 @@ func init() {
 	util.SetLog("avmerge.log")
 	home, _ := os.UserHomeDir()
 	badgerdb.InitDB(home)
+
+	// 为根命令添加版本标志
+	rootCmd.Flags().BoolP("version", "v", false, "显示版本号")
+
+	// 处理根命令的版本标志
+	rootCmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if versionFlag, _ := cmd.Flags().GetBool("version"); versionFlag {
+			println("AVmerger version", version)
+			return nil
+		}
+		// 如果没有子命令,显示帮助
+		if len(args) == 0 {
+			return cmd.Help()
+		}
+		return nil
+	}
+
 	// 为 client 命令添加标志
 	clientCmd.Flags().StringVarP(&src, "src", "i", "", "B 站客户端缓存目录基础路径 (可选，为空则使用默认路径)")
 	clientCmd.Flags().StringVarP(&dst, "dst", "o", "", "输出目录基础路径 (必填)")
@@ -153,9 +181,12 @@ func init() {
 	rootCmd.AddCommand(coverCmd)
 	rootCmd.AddCommand(archiveCmd)
 	rootCmd.AddCommand(renameCmd)
+	rootCmd.AddCommand(versionCmd)
 }
 
 func main() {
+	// 处理 -v/--version 标志
+	rootCmd.SetContext(context.TODO())
 	if err := rootCmd.Execute(); err != nil {
 		log.Fatal(err)
 	}
