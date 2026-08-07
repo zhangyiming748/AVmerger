@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
@@ -188,14 +187,14 @@ func Merge(bs []util.BasicInfo, dst string) (warning bool) {
 		// 创建视频合并命令
 		mp4 := exec.Command("ffmpeg", args...)
 		// 创建音频提取命令，使用libmp3lame编码器
-		options := []string{"-i", b.Audio, "-c:a", "libmp3lame", mp3Name}
+		options := []string{"-i", b.Audio, "-c:a"}
 		options = append(args, "-c:a", "libopus")
 		options = append(args, "-map_metadata", "-1")
 		options = append(args, "-b:a", "160k")
 		options = append(args, "-application", "audio")
 		options = append(args, opusName)
 		mp3 := exec.Command("ffmpeg", options...)
-		log.Printf("mp3产生的命令:\n  输入: %s\n  输出: %s\n  完整命令: %s\n", b.Audio, mp3Name, mp3.String())
+		log.Printf("mp3产生的命令:\n  输入: %s\n  输出: %s\n  完整命令: %s\n", b.Audio, opusName, mp3.String())
 		// 执行音频提取命令并处理可能的错误
 		if out, err := mp3.CombinedOutput(); err != nil {
 			log.Printf("⚠️ MP3提取失败:\n  错误: %v\n  输出:\n%s\n", err, string(out))
@@ -204,8 +203,7 @@ func Merge(bs []util.BasicInfo, dst string) (warning bool) {
 		// 获取视频总帧数用于进度显示
 		frame := FastMediaInfo.GetStandMediaInfo(b.Video).Video.FrameCount
 		// 执行视频合并命令，显示进度条
-		frameCount, _ := strconv.Atoi(frame)
-		if err := stand.ExecCommandWithBar(mp4, frameCount); err != nil {
+		if err := stand.ExecCommandWithBar(mp4, frame); err != nil {
 			log.Printf("❌ 视频合并失败:\n  错误: %v\n  错误类型: %T\n  源文件:\n    视频: %s\n    音频: %s\n  目标文件: %s\n",
 				err, err, b.Video, b.Audio, fullName)
 			warning = true

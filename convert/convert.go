@@ -206,11 +206,11 @@ func Convert(root, dst string) (err error) {
 			}
 			args = append(args, opus)
 			cmd := exec.Command("ffmpeg", args...)
-			log.Printf("开始音频转换:\n  输入: %s\n  输出: %s\n  命令: %s\n", audio, mp3, cmd.String())
+			log.Printf("开始音频转换:\n  输入: %s\n  输出: %s\n  命令: %s\n", audio,opus, cmd.String())
 			out, err := cmd.CombinedOutput()
 			if err != nil {
 				log.Printf("❌ MP3转换失败:\n  错误: %v\n  输出:\n%s\n", err, string(out))
-				return fmt.Errorf("MP3转换失败 [文件: %s -> %s]: %w", audio, mp3, err)
+				return fmt.Errorf("MP3转换失败 [文件: %s -> %s]: %w", audio, opus, err)
 			}
 			log.Printf("✅ MP3转换成功")
 		}
