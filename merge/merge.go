@@ -156,7 +156,7 @@ func Merge(bs []util.BasicInfo, dst string) (warning bool) {
 			log.Printf("创建目录%s失败:%v\n", mp3Dir, err)
 		}
 		// 构建音频文件名和完整路径
-		opusName := strings.Replace(fname, "mp4", "mp3", -1)
+		opusName := strings.Replace(fname, "mp4", "opus", -1)
 		opusName = filepath.Join(mp3Dir, opusName)
 		// 获取视频的媒体信息
 		mi := FastMediaInfo.GetStandMediaInfo(b.Video)
