@@ -1,7 +1,7 @@
 package convert
 
 import (
-	"AVmerger/badgerDB"
+	"AVmerger/badgerdb"
 	"AVmerger/replace"
 	"encoding/json"
 	"fmt"
@@ -206,7 +206,7 @@ func Convert(root, dst string) (err error) {
 			}
 			args = append(args, opus)
 			cmd := exec.Command("ffmpeg", args...)
-			log.Printf("开始音频转换:\n  输入: %s\n  输出: %s\n  命令: %s\n", audio,opus, cmd.String())
+			log.Printf("开始音频转换:\n  输入: %s\n  输出: %s\n  命令: %s\n", audio, opus, cmd.String())
 			out, err := cmd.CombinedOutput()
 			if err != nil {
 				log.Printf("❌ MP3转换失败:\n  错误: %v\n  输出:\n%s\n", err, string(out))

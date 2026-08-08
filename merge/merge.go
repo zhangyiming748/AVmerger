@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"AVmerger/badgerDB"
+	"AVmerger/badgerdb"
 	"AVmerger/replace"
 	"AVmerger/util"
 
@@ -186,13 +186,12 @@ func Merge(bs []util.BasicInfo, dst string) (warning bool) {
 		args = append(args, fullName)
 		// 创建视频合并命令
 		mp4 := exec.Command("ffmpeg", args...)
-		// 创建音频提取命令，使用libmp3lame编码器
-		options := []string{"-i", b.Audio, "-c:a"}
-		options = append(args, "-c:a", "libopus")
-		options = append(args, "-map_metadata", "-1")
-		options = append(args, "-b:a", "160k")
-		options = append(args, "-application", "audio")
-		options = append(args, opusName)
+		// 构建音频提取命令,使用libmp3lame编码器
+		options := []string{"-i", b.Audio, "-c:a", "libopus"}
+		options = append(options, "-map_metadata", "-1")
+		options = append(options, "-b:a", "160k")
+		options = append(options, "-application", "audio")
+		options = append(options, opusName)
 		mp3 := exec.Command("ffmpeg", options...)
 		log.Printf("mp3产生的命令:\n  输入: %s\n  输出: %s\n  完整命令: %s\n", b.Audio, opusName, mp3.String())
 		// 执行音频提取命令并处理可能的错误

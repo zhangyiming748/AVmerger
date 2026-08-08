@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	badgerdb "AVmerger/badgerDB"
+	"AVmerger/badgerdb"
 	"AVmerger/core"
 	"AVmerger/cover"
 	"AVmerger/rename"
