@@ -3,10 +3,8 @@ package main
 import (
 	"context"
 	"log"
-	"os"
 	"strings"
 
-	"AVmerger/badgerdb"
 	"AVmerger/core"
 	"AVmerger/cover"
 	"AVmerger/rename"
@@ -120,8 +118,6 @@ var renameCmd = &cobra.Command{
 
 func init() {
 	util.SetLog("avmerge.log")
-	home, _ := os.UserHomeDir()
-	badgerdb.InitDB(home)
 
 	// 为根命令添加版本标志
 	rootCmd.Flags().BoolP("version", "v", false, "显示版本号")

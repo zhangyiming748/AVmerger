@@ -10,7 +10,6 @@
 - 📁 **智能分类**: 根据关键词自动归档视频到 Audio/Video 目录
 - 🖼️ **封面管理**: 批量提取和重命名封面图片
 - 🔄 **安卓支持**: 支持从安卓设备导出并合并 B 站下载的视频
-- 🛡️ **防重复处理**: 使用 BadgerDB 记录转换历史,避免重复处理同一视频
 - 📊 **格式检测**: 自动识别 HEVC/AVC 编码并添加正确的标签
 - 🌍 **跨平台**: 支持 macOS、Windows、Linux
 
@@ -328,21 +327,6 @@ library/
         └── Rolling in the Deep.opus
 ```
 
-### 数据库去重
-
-AVmerger 使用 BadgerDB 本地数据库记录已处理的视频(BVID),自动跳过重复转换:
-
-```shell
-⚠️ 数据库中已存在该 bid [bid=BV1xx4y12345, 上次转换时间=2026-08-07 13:30:00]，跳过转换
-```
-
-如需重新处理所有视频,可删除数据库文件:
-
-```bash
-# macOS 默认数据库位置
-rm ~/Library/Application Support/AVmerger/db
-```
-
 ### 元数据注入
 
 合并后的视频会自动注入元数据:
@@ -378,8 +362,7 @@ rm ~/Library/Application Support/AVmerger/db
 5. **合并**: ffmpeg 封装音视频流(`-c:v copy -c:a copy`)
 6. **音频转换**: 提取音轨并编码为 OPUS
 7. **元数据**: 注入视频信息和时间戳
-8. **记录**: 保存到数据库避免重复
-9. **清理**: 删除临时缓存文件
+8. **清理**: 删除临时缓存文件
 
 ---
 
@@ -422,8 +405,6 @@ AVmerger/
 │   └── batchRename.go
 ├── replace/              # 文件名处理
 │   └── filename.go
-├── badgerDB/             # 数据库层
-│   └── db.go            # BadgerDB 封装
 ├── util/                 # 工具函数
 │   ├── cmd.go           # 命令执行
 │   ├── file.go          # 文件操作

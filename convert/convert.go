@@ -1,7 +1,6 @@
 package convert
 
 import (
-	"AVmerger/badgerdb"
 	"AVmerger/replace"
 	"encoding/json"
 	"fmt"
@@ -114,16 +113,6 @@ func Convert(root, dst string) (err error) {
 		log.Printf("videoInfo = %+v\n", vi)
 		bid := vi.Bvid
 		log.Printf("bid = %s\n", bid)
-		// 查询数据库中是否已存在该 bid
-		if db := badgerdb.GetInstance(); db != nil {
-			var existingTime string
-			if err := db.Get(bid, &existingTime); err == nil {
-				log.Printf("⚠️ 数据库中已存在该 bid [bid=%s, 上次转换时间=%s]，跳过转换", bid, existingTime)
-				continue // 跳过当前视频，继续处理下一个
-			} else {
-				log.Printf("✅ 数据库中不存在该 bid [bid=%s]，将是首次转换", bid)
-			}
-		}
 		// 清理标题中的非法字符
 		cleanTitle := replace.ForFileName(vi.Title)
 		baseDir := filepath.Join(dst, vi.Uname)
@@ -166,16 +155,6 @@ func Convert(root, dst string) (err error) {
 			return fmt.Errorf("ffmpeg转换失败 [文件: %s -> %s]: %w", media[0], target, err)
 		} else {
 			log.Printf("✅ 转换成功,ffmpeg输出:\n%s", string(out))
-			// 获取数据库实例并保存转换时间（上海时区）
-			if db := badgerdb.GetInstance(); db != nil {
-				shanghaiTZ, _ := time.LoadLocation("Asia/Shanghai")
-				now := time.Now().In(shanghaiTZ)
-				if err := db.Set(bid, now.Format("2006-01-02 15:04:05"), 0); err != nil {
-					log.Printf("⚠️ 保存转换时间到数据库失败 [bid=%s]: %v", bid, err)
-				} else {
-					log.Printf("💾 已保存转换时间到数据库 [bid=%s, time=%s]", bid, now.Format("2006-01-02 15:04:05"))
-				}
-			}
 		}
 		if audio, err := GetMusicFile(media[0], media[1]); err != nil {
 			log.Printf("音频转换失败%v\n", err)
@@ -339,7 +318,58 @@ func RemoveEncryptionHeader(filePath string) error {
 	return os.WriteFile(filePath, cleanContent, 0644)
 }
 
+// probeAV 用 ffprobe 探测一个媒体文件里包含哪些流
+// 返回: hasAudio(是否含音频流), hasVideo(是否含视频流), err(ffprobe 探测是否出错)
+func probeAV(path string) (hasAudio, hasVideo bool, err error) {
+	// ffprobe -v error -show_entries stream=codec_type -of csv=p=0 <file>
+	// 每行输出一个流类型, 如 video / audio
+	out, err := exec.Command("ffprobe",
+		"-v", "error",
+		"-show_entries", "stream=codec_type",
+		"-of", "csv=p=0",
+		path,
+	).Output()
+	if err != nil {
+		return false, false, err
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		switch strings.TrimSpace(line) {
+		case "audio":
+			hasAudio = true
+		case "video":
+			hasVideo = true
+		}
+	}
+	return hasAudio, hasVideo, nil
+}
+
+// GetMusicFile 从两个 m4s 文件中选出真正的音频文件
+// 用 ffprobe 探测流类型来判断, 不再依赖文件大小:
+// 低分辨率/高效率编码(如 AV1)的视频流可能比音频流还小, 按大小会误选到纯视频文件,
+// 导致音频转换报 "Output file does not contain any stream"
 func GetMusicFile(file1, file2 string) (string, error) {
+	a1, v1, err1 := probeAV(file1)
+	a2, v2, err2 := probeAV(file2)
+	if err1 == nil && err2 == nil {
+		// 优先选"纯音频"文件: 有音频流且没有视频流
+		pure1, pure2 := a1 && !v1, a2 && !v2
+		if pure1 != pure2 {
+			if pure1 {
+				return file1, nil
+			}
+			return file2, nil
+		}
+		// 退一步: 仅有一个文件含音频流时, 它就是音频文件
+		if a1 != a2 {
+			if a1 {
+				return file1, nil
+			}
+			return file2, nil
+		}
+	} else {
+		log.Printf("⚠️ ffprobe 探测流类型失败(%v / %v)，退回按文件大小判断音频文件", err1, err2)
+	}
+	// 兜底: 无法通过流类型区分时(如两个都含音视频或探测失败), 按文件大小选较小的
 	stat1, err := os.Stat(file1)
 	if err != nil {
 		return "", err
