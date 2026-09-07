@@ -45,6 +45,13 @@ func GetEntryFilesWithExt(dir, ext string) (bs []BasicInfo, err error) {
 		if err != nil {
 			return err
 		}
+		// 跳过以"."开头的隐藏文件或目录（如 macOS 作为外部存储挂载时产生的挂载点）
+		if path != dir && strings.HasPrefix(info.Name(), ".") {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		// 只处理指定扩展名的文件
 		if !info.IsDir() && filepath.Ext(path) == ext {
 			files = append(files, path)
@@ -108,6 +115,13 @@ func findSingleDirectory(root string) (string, error) {
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
+		}
+		// 跳过以"."开头的隐藏文件或目录（如 macOS 作为外部存储挂载时产生的挂载点）
+		if path != root && strings.HasPrefix(info.Name(), ".") {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		// 只处理目录，且跳过根目录本身
 		if info.IsDir() && path != root {

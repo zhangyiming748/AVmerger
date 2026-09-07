@@ -229,6 +229,13 @@ func FindVideoInfoFiles(rootDir string) ([]string, error) {
 		if err != nil {
 			return err
 		}
+		// 跳过以"."开头的隐藏文件或目录（如 macOS 作为外部存储挂载时产生的挂载点）
+		if path != rootDir && strings.HasPrefix(info.Name(), ".") {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		if !info.IsDir() && info.Name() == "videoInfo.json" {
 			absPath, err := filepath.Abs(path)
 			if err != nil {
@@ -251,6 +258,13 @@ func FindM4sFiles(rootDir string) ([]string, error) {
 	err := filepath.Walk(rootDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
+		}
+		// 跳过以"."开头的隐藏文件或目录（如 macOS 作为外部存储挂载时产生的挂载点）
+		if path != rootDir && strings.HasPrefix(info.Name(), ".") {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		if !info.IsDir() && filepath.Ext(path) == ".m4s" {
 			absPath, err := filepath.Abs(path)
