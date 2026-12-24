@@ -29,7 +29,14 @@ func init() {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		log.Fatal("未找到 ffmpeg 命令，请先安装 ffmpeg")
 	}
-	log.Println("系统环境检查通过: mediainfo 和 ffmpeg 命令可用")
+
+	// 检查 ffprobe 命令是否可用
+	// ffprobe 作为流类型探测的备选方案（主方案为 mediainfo）
+	if _, err := exec.LookPath("ffprobe"); err != nil {
+		log.Println("警告: 未找到 ffprobe 命令，音频文件识别将仅依赖 mediainfo")
+	} else {
+		log.Println("系统环境检查通过: mediainfo、ffmpeg 和 ffprobe 命令可用")
+	}
 }
 
 /*

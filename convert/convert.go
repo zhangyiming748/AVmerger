@@ -78,22 +78,30 @@ func Convert(root, dst string) (err error) {
 		if len(media) != 2 {
 			if len(media) > 2 {
 				log.Printf("m4s文件多于两个,判断真正需要的两个文件\n")
-				for i := len(media) - 1; i >= 0; i-- { // 从后向前遍历
-					RemoveEncryptionHeader(media[i])
-					mi := FastMediaInfo.GetStandMediaInfo(media[i])
+				// 显式分离纯音频文件和 HEVC/AVC 视频文件, 避免多个视频质量文件残留
+				var audioFiles, videoFiles []string
+				for _, f := range media {
+					RemoveEncryptionHeader(f)
+					mi := FastMediaInfo.GetStandMediaInfo(f)
 					log.Printf("m4s真实的媒体文件信息为%+v\n", mi)
-					if mi.Audio.Format == "" {
-						if mi.Video.Format != "HEVC" && mi.Video.Format != "AVC" {
-							log.Printf("跳过非 HEVC/AVC 格式的文件: %s", media[i])
-							if i == 0 {
-								media = media[1:]
-							} else if i == len(media)-1 {
-								media = media[:len(media)-1]
-							} else {
-								media = append(media[:i], media[i+1:]...)
-							}
-						}
+					if mi.Audio.Format != "" && mi.Video.Format == "" {
+						audioFiles = append(audioFiles, f)
+					} else if mi.Video.Format == "HEVC" || mi.Video.Format == "AVC" {
+						videoFiles = append(videoFiles, f)
+					} else {
+						log.Printf("跳过非纯音频且非 HEVC/AVC 格式的文件: %s", f)
 					}
+				}
+				media = media[:0]
+				if len(audioFiles) > 0 {
+					media = append(media, audioFiles[0])
+				}
+				if len(videoFiles) > 0 {
+					media = append(media, videoFiles[0])
+				}
+				if len(media) != 2 {
+					log.Printf("未能正确分离音视频文件(audio=%d, video=%d), 跳过\n", len(audioFiles), len(videoFiles))
+					continue
 				}
 			} else {
 				log.Printf("m4s文件少于两个,跳过\n")
@@ -344,14 +352,18 @@ func probeAV(path string) (hasAudio, hasVideo bool, err error) {
 }
 
 // GetMusicFile 从两个 m4s 文件中选出真正的音频文件
-// 用 ffprobe 探测流类型来判断, 不再依赖文件大小:
-// 低分辨率/高效率编码(如 AV1)的视频流可能比音频流还小, 按大小会误选到纯视频文件,
-// 导致音频转换报 "Output file does not contain any stream"
+// 优先用 FastMediaInfo(基于 mediainfo, 已在 init 中检查可用性) 判断流类型,
+// 其次用 ffprobe, 最后兜底按文件大小选较小的。
+// 不再单纯依赖文件大小: 低分辨率/高效率编码(如 AV1)的视频流可能比音频流还小,
+// 按大小会误选到纯视频文件, 导致音频转换报 "Output file does not contain any stream"
 func GetMusicFile(file1, file2 string) (string, error) {
-	a1, v1, err1 := probeAV(file1)
-	a2, v2, err2 := probeAV(file2)
-	if err1 == nil && err2 == nil {
-		// 优先选"纯音频"文件: 有音频流且没有视频流
+	// 优先用 FastMediaInfo (mediainfo) 判断流类型, 不依赖可能未安装的 ffprobe
+	mi1 := FastMediaInfo.GetStandMediaInfo(file1)
+	mi2 := FastMediaInfo.GetStandMediaInfo(file2)
+	a1, v1 := mi1.Audio.Format != "", mi1.Video.Format != ""
+	a2, v2 := mi2.Audio.Format != "", mi2.Video.Format != ""
+	if a1 || v1 || a2 || v2 {
+		// 至少一个文件被成功识别, 用识别结果判断
 		pure1, pure2 := a1 && !v1, a2 && !v2
 		if pure1 != pure2 {
 			if pure1 {
@@ -359,15 +371,33 @@ func GetMusicFile(file1, file2 string) (string, error) {
 			}
 			return file2, nil
 		}
-		// 退一步: 仅有一个文件含音频流时, 它就是音频文件
 		if a1 != a2 {
 			if a1 {
 				return file1, nil
 			}
 			return file2, nil
 		}
+	}
+
+	// FastMediaInfo 无法区分时, 尝试 ffprobe
+	a1p, v1p, err1 := probeAV(file1)
+	a2p, v2p, err2 := probeAV(file2)
+	if err1 == nil && err2 == nil {
+		pure1p, pure2p := a1p && !v1p, a2p && !v2p
+		if pure1p != pure2p {
+			if pure1p {
+				return file1, nil
+			}
+			return file2, nil
+		}
+		if a1p != a2p {
+			if a1p {
+				return file1, nil
+			}
+			return file2, nil
+		}
 	} else {
-		log.Printf("⚠️ ffprobe 探测流类型失败(%v / %v)，退回按文件大小判断音频文件", err1, err2)
+		log.Printf("⚠️ ffprobe 探测流类型失败(%v / %v)", err1, err2)
 	}
 	// 兜底: 无法通过流类型区分时(如两个都含音视频或探测失败), 按文件大小选较小的
 	stat1, err := os.Stat(file1)
