@@ -3,9 +3,11 @@ package convert
 import (
 	"AVmerger/replace"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -57,7 +59,60 @@ type VideoInfo struct {
 	ReportedSize   json.Number `json:"reportedSize"`
 }
 
+const maxOutputRetries = 3
+
+// isFFmpegOutputExistsError 判断 ffmpeg 是否因为输出文件已存在而拒绝写入。
+func isFFmpegOutputExistsError(out []byte) bool {
+	message := strings.ToLower(string(out))
+	if strings.Contains(message, "already exists") || strings.Contains(message, "not overwriting") {
+		return true
+	}
+	return strings.Contains(message, "error opening output") && strings.Contains(message, "file exists")
+}
+
+// randomAvailableOutputPath 在原文件名的扩展名前追加随机数，并尽量避免再次碰到已有文件。
+func randomAvailableOutputPath(outputPath string) (string, error) {
+	ext := filepath.Ext(outputPath)
+	base := strings.TrimSuffix(outputPath, ext)
+	for i := 0; i < 10; i++ {
+		candidate := fmt.Sprintf("%s_%06d%s", base, rand.IntN(1_000_000), ext)
+		if _, err := os.Stat(candidate); errors.Is(err, os.ErrNotExist) {
+			return candidate, nil
+		} else if err != nil {
+			return "", err
+		}
+	}
+	return "", fmt.Errorf("多次生成随机文件名后仍与已有文件冲突: %s", outputPath)
+}
+
+// runFFmpegWithUniqueOutput 执行 ffmpeg，并在输出文件已存在时改用随机文件名重试。
+// args 不包含输出路径；函数会显式加入 -n，避免 ffmpeg 交互式询问是否覆盖。
+func runFFmpegWithUniqueOutput(args []string, outputPath string) (actualOutput string, out []byte, err error) {
+	currentOutput := outputPath
+	for attempt := 0; ; attempt++ {
+		cmdArgs := make([]string, 0, len(args)+2)
+		cmdArgs = append(cmdArgs, args...)
+		cmdArgs = append(cmdArgs, "-n", currentOutput)
+		cmd := exec.Command("ffmpeg", cmdArgs...)
+		log.Printf("执行 ffmpeg (第 %d 次尝试): %s", attempt+1, cmd.String())
+		out, err = cmd.CombinedOutput()
+		if err == nil {
+			return currentOutput, out, nil
+		}
+		if !isFFmpegOutputExistsError(out) || attempt == maxOutputRetries {
+			return currentOutput, out, err
+		}
+		nextOutput, pathErr := randomAvailableOutputPath(outputPath)
+		if pathErr != nil {
+			return currentOutput, out, errors.Join(err, pathErr)
+		}
+		log.Printf("⚠️ 输出文件已存在，下次尝试改用随机文件名: %s", nextOutput)
+		currentOutput = nextOutput
+	}
+}
+
 func Convert(root, dst string) (err error) {
+	var failures []error
 	files, err := FindVideoInfoFiles(root)
 	if len(files) == 0 {
 		log.Fatalf("未找到%s目录下的任何videoInfo.json文件\n", root)
@@ -73,7 +128,9 @@ func Convert(root, dst string) (err error) {
 		log.Printf("dir is %s\n", dir)
 		media, err := FindM4sFiles(dir)
 		if err != nil {
-			log.Fatal(err)
+			log.Printf("❌ 查找 m4s 文件失败 [目录: %s]: %v", dir, err)
+			failures = append(failures, err)
+			continue
 		}
 		if len(media) != 2 {
 			if len(media) > 2 {
@@ -109,15 +166,22 @@ func Convert(root, dst string) (err error) {
 			}
 		}
 		log.Printf("media file is %s\n", media)
-		err = RemoveEncryptionHeader(media[0])
-		if err != nil {
-			return err
+		if err = RemoveEncryptionHeader(media[0]); err != nil {
+			log.Printf("❌ 清理文件头失败 [文件: %s]: %v", media[0], err)
+			failures = append(failures, err)
+			continue
 		}
-		err = RemoveEncryptionHeader(media[1])
-		if err != nil {
-			return err
+		if err = RemoveEncryptionHeader(media[1]); err != nil {
+			log.Printf("❌ 清理文件头失败 [文件: %s]: %v", media[1], err)
+			failures = append(failures, err)
+			continue
 		}
-		vi, _ := ReadVideoInfo(file)
+		vi, infoErr := ReadVideoInfo(file)
+		if infoErr != nil {
+			log.Printf("❌ 读取视频信息失败: %v", infoErr)
+			failures = append(failures, infoErr)
+			continue
+		}
 		log.Printf("videoInfo = %+v\n", vi)
 		bid := vi.Bvid
 		log.Printf("bid = %s\n", bid)
@@ -154,16 +218,15 @@ func Convert(root, dst string) (err error) {
 			comment := fmt.Sprintf("comment=%s", formattedTime)
 			args = append(args, "-metadata", comment)
 		}
-		args = append(args, target)
-		cmd := exec.Command("ffmpeg", args...)
-		log.Printf("开始转换:\n  输入文件1: %s\n  输入文件2: %s\n  输出文件: %s\n  完整命令: %s\n", media[0], media[1], target, cmd.String())
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			log.Printf("❌ ffmpeg命令执行失败:\n  错误码: %v\n  错误类型: %T\n  完整输出:\n%s\n", err, err, string(out))
-			return fmt.Errorf("ffmpeg转换失败 [文件: %s -> %s]: %w", media[0], target, err)
-		} else {
-			log.Printf("✅ 转换成功,ffmpeg输出:\n%s", string(out))
+		log.Printf("开始转换:\n  输入文件1: %s\n  输入文件2: %s\n  初始输出文件: %s\n", media[0], media[1], target)
+		actualTarget, out, convertErr := runFFmpegWithUniqueOutput(args, target)
+		if convertErr != nil {
+			log.Printf("❌ ffmpeg命令执行失败:\n  错误码: %v\n  错误类型: %T\n  完整输出:\n%s\n", convertErr, convertErr, string(out))
+			failures = append(failures, fmt.Errorf("ffmpeg转换失败 [文件: %s -> %s]: %w", media[0], actualTarget, convertErr))
+			continue
 		}
+		target = actualTarget
+		log.Printf("✅ 转换成功,输出文件: %s\nffmpeg输出:\n%s", target, string(out))
 		if audio, err := GetMusicFile(media[0], media[1]); err != nil {
 			log.Printf("音频转换失败%v\n", err)
 		} else {
@@ -191,20 +254,22 @@ func Convert(root, dst string) (err error) {
 				comment := fmt.Sprintf("comment=%s", formattedTime)
 				args = append(args, "-metadata", comment)
 			}
-			args = append(args, opus)
-			cmd := exec.Command("ffmpeg", args...)
-			log.Printf("开始音频转换:\n  输入: %s\n  输出: %s\n  命令: %s\n", audio, opus, cmd.String())
-			out, err := cmd.CombinedOutput()
-			if err != nil {
-				log.Printf("❌ MP3转换失败:\n  错误: %v\n  输出:\n%s\n", err, string(out))
-				return fmt.Errorf("MP3转换失败 [文件: %s -> %s]: %w", audio, opus, err)
+			log.Printf("开始音频转换:\n  输入: %s\n  初始输出: %s\n", audio, opus)
+			actualOpus, audioOut, audioErr := runFFmpegWithUniqueOutput(args, opus)
+			if audioErr != nil {
+				log.Printf("❌ Opus转换失败:\n  错误: %v\n  输出:\n%s\n", audioErr, string(audioOut))
+				failures = append(failures, fmt.Errorf("Opus转换失败 [文件: %s -> %s]: %w", audio, actualOpus, audioErr))
+				continue
 			}
-			log.Printf("✅ MP3转换成功")
+			log.Printf("✅ Opus转换成功,输出文件: %s", actualOpus)
 		}
 		log.Printf("转换成功,删除源文件\n")
 		os.Remove(media[0])
 		os.Remove(media[1])
 		os.Remove(file)
+	}
+	if len(failures) > 0 {
+		return fmt.Errorf("共有 %d 个条目处理失败: %w", len(failures), errors.Join(failures...))
 	}
 	return nil
 }
@@ -273,20 +338,20 @@ func ReadVideoInfo(jsonPath string) (*VideoInfo, error) {
 	// 打开 JSON 文件
 	file, err := os.Open(jsonPath)
 	if err != nil {
-		log.Fatalf("无法打开文件: %v", err)
+		return nil, fmt.Errorf("无法打开文件 %s: %w", jsonPath, err)
 	}
 	defer file.Close()
 
 	// 读取文件内容
 	content, err := io.ReadAll(file)
 	if err != nil {
-		log.Fatalf("无法读取文件: %v", err)
+		return nil, fmt.Errorf("无法读取文件 %s: %w", jsonPath, err)
 	}
 
 	// 解析 JSON 到 VideoInfo 结构体
 	var videoInfo VideoInfo
 	if err := json.Unmarshal(content, &videoInfo); err != nil {
-		log.Fatalf("无法解析%v\t JSON: %v", jsonPath, err)
+		return nil, fmt.Errorf("无法解析 JSON 文件 %s: %w", jsonPath, err)
 	}
 
 	return &videoInfo, nil
